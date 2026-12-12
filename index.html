@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BBA · Anotador en cancha</title>
+<script>
+  try {
+    const t = localStorage.getItem('bba-anotador:tema');
+    document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch {}
+</script>
+<style>
+  :root {
+    --bg:#f2f4f8; --ink:#0f172a; --muted:#5b6475; --line:#dde2ec; --card:#ffffff; --card2:#f5f7fb; --hl:#ffc629; --hl-soft:rgba(255,198,41,.18);
+    --key-bg:#111827; --key-ink:#ffffff; --score-bg:#ffffff; --score-ink:#0f172a; --score-muted:#5b6475;
+    --toast-bg:#0f172a; --toast-ink:#ffffff; --video-bg:#070b13; --accent:#2563eb; --focus:#2563eb;
+    --teamA:#3ba7ff; --teamB:#c41e3a;
+    --made-bg:#e7f7ee; --made-line:#78c896; --made-ink:#0a7d3f;
+    --miss-bg:#fdecec; --miss-line:#e89b9b; --miss-ink:#b91c1c;
+    --pend-bg:#fff4cc; --pend-line:#d9a404; --pend-ink:#8a6200;
+    --shadow:0 10px 30px rgba(15,23,42,.07);
+  }
+  html[data-theme="dark"] {
+    --bg:#070a12; --ink:#f2f5fb; --muted:#8b95a9; --line:rgba(255,255,255,.10); --card:#0d131e; --card2:#141d2e; --hl:#ffc629; --hl-soft:rgba(255,198,41,.14);
+    --key-bg:#e8eef9; --key-ink:#08101c; --score-bg:#111927; --score-ink:#f2f5fb; --score-muted:#8b95a9;
+    --toast-bg:#f2f5fb; --toast-ink:#08101c; --video-bg:#070b13; --accent:#ffc629; --focus:#7db2ff;
+    --made-bg:rgba(61,220,151,.13); --made-line:rgba(61,220,151,.42); --made-ink:#3ddc97;
+    --miss-bg:rgba(255,93,108,.13); --miss-line:rgba(255,93,108,.42); --miss-ink:#ff7c89;
+    --pend-bg:rgba(255,198,41,.14); --pend-line:rgba(255,198,41,.48); --pend-ink:#ffd45c;
+    --shadow:0 18px 50px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; font:14px/1.38 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Helvetica, Arial, sans-serif;
+    background:var(--bg); color:var(--ink);
+  }
+  html[data-theme="dark"] body {
+    background:
+      radial-gradient(1100px 600px at 50% -10%, rgba(59,167,255,.09), transparent 60%),
+      radial-gradient(900px 500px at 100% 110%, rgba(196,30,58,.09), transparent 60%),
+      var(--bg);
+  }
+  button, input, select { font:inherit; color:inherit; }
+  button { cursor:pointer; border:1px solid var(--line); background:var(--card); border-radius:8px; padding:5px 10px; transition:border-color .15s; }
+  button:hover { border-color:var(--ink); }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+  kbd { font:600 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .muted { color:var(--muted); }
+
+  /* Barra superior: alineada visualmente con Visualización */
+  header {
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    padding:7px 14px; border-bottom:1px solid var(--line);
+    background:color-mix(in srgb, var(--card) 90%, transparent);
+    backdrop-filter:blur(14px); position:relative; z-index:20;
+  }
+  .brand { display:flex; align-items:center; gap:8px; flex:none; }
+  .brand-mark {
+    display:grid; place-items:center; width:40px; height:28px; border-radius:6px;
+    background:#ffc629; color:#07101f; font-size:14px; font-weight:900; letter-spacing:-.06em; font-style:italic;
+    box-shadow:0 0 18px rgba(255,198,41,.22);
+  }
+  .brand-text { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .tabs {
+    display:flex; padding:3px; border:1px solid var(--line); border-radius:999px;
+    background:var(--card2); flex:none;
+  }
+  .tabs a {
+    padding:4px 12px; border-radius:999px; color:var(--muted); text-decoration:none;
+    font-size:12px; font-weight:650; transition:color .15s, background .15s; white-space:nowrap;
+  }
+  .tabs a:hover { color:var(--ink); }
+  .tabs a.active { background:#ffc629; color:#08101c; }
+  header input[type=url] { flex:1; min-width:170px; padding:5px 9px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  header button { white-space:nowrap; }
+  header select { padding:4px 6px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  header label { white-space:nowrap; }
+  .icon-btn { padding:4px 9px; font-size:15px; line-height:1.2; }
+  .saved { font-size:11.5px; color:var(--muted); white-space:nowrap; padding:3px 9px; border-radius:999px; background:var(--card2); border:1px solid var(--line); }
+  .saved.live { color:var(--made-ink); background:var(--made-bg); border-color:var(--made-line); font-weight:600; }
+  .settings { position:relative; }
+  .settings summary { list-style:none; cursor:pointer; border:1px solid var(--line); border-radius:8px; padding:5px 10px; background:var(--card); white-space:nowrap; }
+  .settings summary::-webkit-details-marker { display:none; }
+  .settings[open] summary { border-color:var(--ink); }
+  .settings .box { position:absolute; right:0; top:calc(100% + 6px); z-index:30; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; box-shadow:var(--shadow); min-width:250px; }
+  #review.has { background:var(--pend-bg); border-color:var(--pend-line); color:var(--pend-ink); font-weight:600; }
+
+  /* Flujo: jugador → acción → zona → cierre */
+  .flow { display:flex; align-items:center; gap:6px; padding:6px 12px; border-bottom:1px solid var(--line); background:var(--card); overflow-x:auto; scrollbar-width:none; }
+  .flow::-webkit-scrollbar { display:none; }
+  .flow-step { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:var(--muted); padding:3px 9px; border-radius:999px; border:1px solid transparent; white-space:nowrap; transition:background .15s, color .15s, border-color .15s; }
+  .flow-step i { display:inline-grid; place-items:center; width:17px; height:17px; border-radius:50%; background:var(--card2); color:var(--muted); font-style:normal; font-size:10px; }
+  .flow-step.done { color:var(--ink); }
+  .flow-step.done i { background:var(--made-bg); color:#0a7d3f; }
+  html[data-theme="dark"] .flow-step.done i { color:#3ddc97; }
+  .flow-step.active { color:var(--ink); background:var(--hl-soft); border-color:var(--hl); }
+  .flow-step.active i { background:var(--ink); color:var(--card); }
+  .flow-step + .flow-step::before { content:"›"; color:var(--line); margin:0 1px 0 -1px; }
+  .flow-hint { margin-left:auto; font-size:12px; color:var(--muted); font-weight:500; white-space:nowrap; }
+  @media (max-width: 820px) { .flow-hint { display:none; } }
+
+  /* Video grande a la izquierda, ayuda de teclas a la derecha */
+  main { display:grid; grid-template-columns: minmax(0,1fr) clamp(400px, 36vw, 600px); transition:grid-template-columns .18s ease-out; gap:12px; padding:10px 12px; align-items:start; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .left, .right { display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .right { position:sticky; top:8px; }
+  .video { position:relative; aspect-ratio:16/9; background:var(--video-bg); border-radius:10px; overflow:hidden; }
+  /* Iframe más alto que el video: el video queda entero y la barra de título y los iconos de YouTube (arriba y abajo) caen fuera del recorte */
+  .video #yt, .video iframe { position:absolute; left:0; width:100%; top:-64px; height:calc(100% + 128px); }
+  .video .empty { color:#aaa; display:grid; place-items:center; height:100%; }
+  .video .cover { position:absolute; inset:0; z-index:2; cursor:pointer; }
+
+  /* Estado vacío: cómo empezar en 3 pasos */
+  .onboard { position:absolute; inset:0; z-index:3; display:grid; place-items:center; padding:16px; color:#eaf0fa;
+    background:
+      radial-gradient(700px 380px at 15% -10%, rgba(59,167,255,.16), transparent 60%),
+      radial-gradient(600px 340px at 100% 110%, rgba(196,30,58,.16), transparent 60%),
+      linear-gradient(180deg, #0e1725, #070b12); }
+  .onboard[hidden] { display:none; }
+  .ob-card { width:min(470px, 100%); display:flex; flex-direction:column; gap:10px; }
+  .ob-kicker { font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:#ffc629; font-weight:800; }
+  .ob-card h2 { margin:0; font-size:clamp(19px, 2.1vw, 26px); letter-spacing:-.01em; }
+  .ob-steps { list-style:none; margin:2px 0; padding:0; display:flex; flex-direction:column; gap:7px; }
+  .ob-steps li { display:grid; grid-template-columns:26px minmax(0,1fr); gap:9px; align-items:start; }
+  .ob-steps li > b { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.17); font-size:12px; }
+  .ob-steps strong { display:block; font-size:13px; color:#f2f5fb; }
+  .ob-steps span { display:block; font-size:11.5px; color:#9aa6ba; line-height:1.3; }
+  .ob-foot { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .ob-foot > span { font-size:11px; color:#8b95a9; }
+  .ob-cta { border-color:#ffc629; background:#ffc629; color:#08101c; font-weight:800; padding:8px 14px; }
+  .ob-cta:hover { border-color:#ffd45c; background:#ffd45c; }
+
+  .vbar { display:flex; gap:6px; align-items:center; }
+  .vbar button { padding:3px 10px; }
+  .vbar input[type=range] { flex:1; accent-color:#e4572e; }
+  .vbar .time { font-variant-numeric:tabular-nums; min-width:110px; text-align:right; color:var(--muted); font-size:13px; }
+
+  /* Última jugada: siempre visible, con ver y deshacer */
+  .lastplay { display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:10px; padding:6px 10px; font-size:13px; min-height:40px; }
+  .lastplay[hidden] { display:none; }
+  .lastplay .lp-label { font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:800; flex:none; }
+  .lastplay .lp-time { font-variant-numeric:tabular-nums; font-weight:700; color:var(--accent); background:none; border:0; padding:0; text-decoration:underline; flex:none; }
+  .lastplay .lp-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .lastplay .lp-score { font-variant-numeric:tabular-nums; font-weight:700; background:var(--card2); border-radius:7px; padding:2px 7px; flex:none; }
+  .lastplay .lp-actions { display:flex; gap:4px; flex:none; }
+  .lastplay .lp-actions button { padding:3px 8px; font-size:12px; }
+  .lastplay .lp-pending { border-color:var(--pend-line); background:var(--pend-bg); font-weight:700; font-size:12px; }
+  .lastplay button[data-lp-undo] { font-weight:600; }
+
+  .quarters { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:13px; }
+  .quarters button { padding:3px 8px; font-size:13px; }
+  .quarters .set { background:var(--made-bg); border-color:var(--made-line); }
+  .quarters .now { outline:2px solid var(--ink); }
+  .warn { display:inline-flex; align-items:center; gap:6px; width:fit-content; color:#8a6200; background:var(--pend-bg); border:1px solid var(--pend-line); border-radius:999px; padding:3px 10px; font-size:12px; }
+  .warn[hidden] { display:none; }
+  html[data-theme="dark"] .warn { color:#ffd45c; }
+
+  /* Plegable: cuadre del marcador + lista de jugadas */
+  details.log { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  details.log > summary { cursor:pointer; padding:8px 12px; font-weight:600; }
+  details.log .inner { padding:0 12px 12px; display:flex; flex-direction:column; gap:8px; }
+  .checks { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:13px; }
+  .checks input { width:52px; padding:4px; border:1px solid var(--line); border-radius:6px; background:var(--card); }
+  .checklist { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .checklist div { border:1px solid var(--line); border-radius:8px; padding:4px 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .checklist .ok { border-color:var(--made-line); }
+  .checklist .bad { border-color:var(--miss-line); background:var(--miss-bg); }
+  .checklist button { padding:1px 6px; font-size:12px; }
+  .plays { max-height:45vh; overflow:auto; border-top:1px solid var(--line); }
+  .plays table { width:100%; border-collapse:collapse; font-size:13px; }
+  .plays td { padding:5px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .plays td.who { white-space:normal; }
+  .plays tbody tr[data-id] { cursor:pointer; }
+  .plays tbody tr[data-id]:hover { background:var(--card2); }
+  .plays tbody tr[data-id]:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+  .plays tr.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background:var(--hl); } to { background:transparent; } }
+  .plays .t { font-variant-numeric:tabular-nums; color:var(--accent); text-decoration:underline; background:none; border:0; padding:0; }
+  .plays .del { border:0; background:none; color:var(--muted); padding:0 4px; }
+  .plays .edit-hint { font-size:11px; color:var(--muted); opacity:0; margin-left:4px; transition:opacity .12s; }
+  .plays tbody tr[data-id]:hover .edit-hint { opacity:.85; }
+  .plays td.score { display:table-cell; background:transparent; border-radius:0; font-variant-numeric:tabular-nums; color:var(--muted); text-align:right; }
+  .plays .score-pill { display:inline-block; padding:1px 7px; border-radius:6px; border:1px solid transparent; font-variant-numeric:tabular-nums; color:var(--muted); background:transparent; }
+  .plays .score-pill.scored { color:var(--ink); font-weight:700; background:var(--made-bg); border-color:var(--made-line); }
+  .plays tr.sub td { color:var(--muted); font-size:12px; }
+  .plays tr.pending td { background:var(--pend-bg); }
+  .plays .resolve { padding:2px 8px; font-size:12px; border-color:var(--pend-line); background:var(--pend-bg); color:var(--pend-ink); font-weight:700; }
+  .pad-chip, .pend-chip { display:inline-block; font-size:9.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--pend-ink); background:var(--pend-bg); border:1px solid var(--pend-line); border-radius:999px; padding:1px 6px; margin-right:5px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:middle; margin-right:4px; }
+
+  /* Columna derecha: marcador alineado con Visualización (sin fondo negro) */
+  .scoreboard {
+    display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px;
+    padding:8px 14px; border-radius:12px; border:1px solid var(--line); box-shadow:var(--shadow);
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--teamA) 13%, transparent), transparent 36%, transparent 64%, color-mix(in srgb, var(--teamB) 13%, transparent)),
+      var(--score-bg);
+    color:var(--score-ink);
+  }
+  .scoreboard .sb-side { display:flex; align-items:center; gap:8px; min-width:0; }
+  .scoreboard .sb-side.away { justify-content:flex-end; text-align:right; }
+  .scoreboard .sb-dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .scoreboard .name { font-size:12px; font-weight:700; color:var(--score-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .scoreboard .pts { font-size:26px; font-weight:850; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.02em; margin-left:auto; }
+  .scoreboard .sb-side.away .pts { margin-left:0; margin-right:auto; }
+  .scoreboard .mid { text-align:center; font-size:11px; color:var(--score-muted); min-width:94px; }
+  .scoreboard .mid b { display:block; color:var(--score-ink); font-size:13px; }
+  .rosters { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  .roster { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .roster h3 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.04em; padding:4px 6px; border-radius:7px; color:#fff; text-align:center; }
+  .pl { display:flex; gap:7px; align-items:center; text-align:left; padding:3px 6px; font-size:13px; white-space:nowrap; overflow:hidden; touch-action:none; user-select:none; }
+  .pl .k { display:inline-grid; place-items:center; min-width:24px; height:24px; border-radius:6px; background:var(--key-bg); color:var(--key-ink); font-size:14px; }
+  .pl b { margin-left:auto; padding-left:6px; font-variant-numeric:tabular-nums; color:var(--muted); font-weight:500; font-size:12px; }
+  .pl span { overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  .pl .sub-tag { font-size:9.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; padding:1px 6px; border-radius:999px; flex:none; }
+  .pl .sub-tag.in { background:var(--made-bg); color:var(--made-ink); border:1px solid var(--made-line); }
+  .pl .sub-tag.out { background:var(--miss-bg); color:var(--miss-ink); border:1px solid var(--miss-line); }
+  .pl.armed { background:var(--hl); border-color:var(--ink); color:#08101c; }
+  .pl.armed b { color:#374151; }
+  .pl.bench { background:var(--card2); color:var(--ink); }
+  .pl.bench span { font-weight:400; }
+  .pl.swap { outline:3px dashed var(--ink); }
+  .pl.subpick { background:var(--hl-soft); border-color:var(--hl); box-shadow:0 0 0 2px var(--hl); }
+  .pl.subtarget { outline:2px dashed var(--accent); outline-offset:-2px; }
+  body.subbing .pl.on { cursor:crosshair; }
+  .benchbtn { font-size:12px; padding:3px 6px; color:var(--muted); }
+  .court { position:relative; }
+  .court svg { width:100%; height:auto; max-height:34vh; display:block; margin:0 auto; touch-action:none; }
+  .court svg.dropping { outline:3px dashed var(--ink); }
+  .court-tools { position:absolute; top:6px; right:8px; z-index:3; display:flex; gap:4px; }
+  .court-tools button { font-size:11px; padding:3px 8px; background:color-mix(in srgb, var(--card) 86%, transparent); backdrop-filter:blur(4px); }
+  .court-tools button.off { opacity:.55; }
+  .zb { fill:#fff; opacity:.88; stroke:#16181d; stroke-opacity:.25; pointer-events:none; }
+  .zk { font:700 22px ui-monospace, monospace; fill:#16181d; pointer-events:none; }
+  .zn { font:600 14px system-ui, sans-serif; fill:#3d2c12; stroke:#f3dfba; stroke-width:4px; paint-order:stroke; pointer-events:none; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .panel .title { font-weight:600; margin-bottom:6px; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .panel .title small { color:var(--muted); font-weight:400; }
+  .grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:5px; }
+  .grid button { padding:6px 4px; font-weight:600; font-size:13px; }
+  .grid .made { background:var(--made-bg); border-color:var(--made-line); }
+  .grid .miss { background:var(--miss-bg); border-color:var(--miss-line); }
+  .grid .skip { color:var(--muted); font-weight:400; }
+  .grid .benchopt { background:var(--card2); }
+  .grid button kbd { color:var(--muted); margin-left:4px; }
+  .legend { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:3px 8px; font-size:13px; }
+  .legend kbd { display:inline-grid; place-items:center; min-width:20px; height:20px; border-radius:5px; background:var(--card2); margin-right:5px; }
+  .legend .made kbd { background:var(--made-bg); } .legend .miss kbd { background:var(--miss-bg); }
+
+  /* Etapas: crece lo que toca, nada cambia de lugar */
+  .pl, .pl .k, .grid button, .court svg { transition: font-size .15s, padding .15s, min-width .15s, height .15s, max-height .18s; }
+  body[data-stage="player"] .pl { font-size:17px; padding:7px 9px; }
+  body[data-stage="player"] .pl .k { min-width:32px; height:32px; font-size:18px; }
+  body[data-stage="player"] .pl b { font-size:14px; }
+  body[data-stage="player"] .court svg { max-height:24vh; }
+  body[data-stage="action"] .grid button { font-size:16px; padding:9px 4px; } body[data-stage="action"] .grid button kbd { font-size:15px; color:var(--ink); }
+  body[data-stage="action"] .court svg { max-height:18vh; }
+  body[data-stage="zone"] main { grid-template-columns: minmax(0,1fr) clamp(400px, 44vw, 720px); }
+  body[data-stage="zone"] .court svg { max-height:calc(100vh - 375px); }
+  body[data-stage="zone"] .pl { padding:1px 6px; font-size:12px; }
+  body[data-stage="zone"] .pl .k { min-width:20px; height:20px; font-size:12px; }
+  body[data-stage="zone"] #panel .grid { display:none; }
+  body[data-stage="zone"] .pl b, body[data-stage="action"] .pl b { display:none; }
+  @media (prefers-reduced-motion: reduce) { main, .pl, .pl .k, .grid button, .court svg { transition:none; } }
+  .tips { font-size:12px; color:var(--muted); margin-top:6px; }
+  .ftseq { font-size:22px; letter-spacing:4px; }
+
+  /* Modal para editar una jugada desde la lista */
+  .modal { position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:16px; background:rgba(6,10,18,.58); backdrop-filter:blur(3px); }
+  .modal[hidden] { display:none; }
+  .modal-card { width:min(480px, 100%); max-height:min(90vh, 640px); overflow:auto; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:14px; box-shadow:0 24px 80px rgba(0,0,0,.42); }
+  .modal-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); }
+  .modal-head h2 { margin:0; font-size:15px; }
+  .modal-body { display:grid; gap:10px; padding:14px; }
+  .modal-body label { display:grid; gap:4px; font-size:12px; font-weight:600; color:var(--muted); }
+  .modal-body select { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  .modal-meta { margin:0; font-size:12px; color:var(--muted); }
+  .modal-foot { display:flex; align-items:center; gap:8px; padding:12px 14px; border-top:1px solid var(--line); background:var(--card2); }
+  .modal-foot .spacer { flex:1; }
+  .modal-foot .primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  .modal-foot .danger { color:#b91c1c; border-color:var(--miss-line); background:var(--miss-bg); }
+  html[data-theme="dark"] .modal-foot .danger { color:#ff9aa3; }
+
+  @media (pointer: coarse) {
+    button { min-height:40px; }
+    .pl { padding:8px 9px; }
+    .grid button { min-height:46px; }
+    .vbar button { min-height:40px; }
+    .quarters button { min-height:36px; }
+    .plays .t, .plays .del { min-height:34px; min-width:34px; }
+  }
+
+  .toast { position:fixed; left:50%; top:14px; transform:translateX(-50%); background:var(--toast-bg); color:var(--toast-ink); padding:8px 14px; border-radius:999px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:70; font-weight:600; max-width:90vw; text-align:center; }
+  .toast.show { opacity:1; }
+  #pop { position:fixed; left:50%; top:42%; transform:translate(-50%,-50%); padding:18px 30px; border-radius:18px; font-size:30px; font-weight:700; color:#fff;
+    background:rgba(22,24,29,.55); pointer-events:none; opacity:0; z-index:40; text-align:center; max-width:80vw; backdrop-filter:blur(2px); }
+  #pop.good { background:rgba(21,128,61,.62); }
+  #pop.bad { background:rgba(185,28,28,.62); }
+  #pop.go { animation:pop 1.7s ease-out forwards; }
+  @keyframes pop { 0% { opacity:0; transform:translate(-50%,-50%) scale(.85); } 12% { opacity:.9; } 60% { opacity:.75; } 100% { opacity:0; transform:translate(-50%,-50%) scale(1.35); } }
+  @media (prefers-reduced-motion: reduce) { #pop.go { animation:fade 1.7s ease-out forwards; } @keyframes fade { 0%,60% { opacity:.85; } 100% { opacity:0; } } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="brand-mark">BBA</span>
+    <span class="brand-text">Anotador</span>
+  </div>
+  <nav class="tabs" aria-label="Vistas">
+    <a href="index.html" class="active">Anotar</a>
+    <a href="viz.html">Visualización</a>
+  </nav>
+  <input type="url" id="url" placeholder="Link de YouTube del juego" aria-label="Link de YouTube">
+  <button id="load">Cargar</button>
+  <select id="teamA" aria-label="Equipo local"></select>
+  <span class="muted">vs</span>
+  <select id="teamB" aria-label="Equipo visitante"></select>
+  <button id="review" title="Ir a las jugadas marcadas con ?">Pendientes (0)</button>
+  <button id="undo" title="Deshacer (⌘Z / Ctrl+Z)">Deshacer</button>
+  <button id="export"><b>Exportar</b></button>
+  <span id="saved" class="saved" aria-live="polite">Guardado local</span>
+  <button id="theme" class="icon-btn" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">🌙</button>
+  <details class="settings">
+    <summary>Ajustes</summary>
+    <div class="box">
+      <label>Velocidad <select id="speed" aria-label="Velocidad del video"><option>1</option><option>1.25</option><option selected>1.5</option><option>1.75</option><option>2</option></select></label>
+      <label title="La jugada se guarda este tiempo antes de cuando escoges al jugador">Anotar <select id="lag" aria-label="Segundos antes"><option value="0">0 s</option><option value="0.5">0.5 s</option><option value="1" selected>1 s</option><option value="1.5">1.5 s</option><option value="2">2 s</option></select> antes</label>
+      <label><input type="checkbox" id="pauseOn" checked> Pausar al anotar</label>
+      <label><input type="checkbox" id="autoplay" checked> Seguir al anotar</label>
+      <label><input type="checkbox" id="rewind" checked> Retroceder 2 s al seguir</label>
+      <button id="import">Importar JSON</button>
+      <input type="file" id="file" accept="application/json" hidden>
+    </div>
+  </details>
+</header>
+
+<div class="flow" id="flow" aria-label="Paso actual">
+  <span class="flow-step" data-step="player"><i>1</i>Jugador</span>
+  <span class="flow-step" data-step="action"><i>2</i>Acción</span>
+  <span class="flow-step" data-step="zone"><i>3</i>Ubicación</span>
+  <span class="flow-step" data-step="close"><i>4</i>Cierre</span>
+  <b id="flowHint" class="flow-hint">Elige jugador: A–Ñ</b>
+</div>
+
+<main>
+  <section class="left">
+    <div class="video">
+      <div id="yt"></div>
+      <div class="cover" id="vcover" title="Clic = pausa/sigue (Espacio)"></div>
+      <div class="onboard" id="onboard">
+        <div class="ob-card">
+          <span class="ob-kicker">BBA · Anotador</span>
+          <h2>Anota el juego en 3 pasos</h2>
+          <ol class="ob-steps">
+            <li><b>1</b><div><strong>Pega el link</strong><span>Video de YouTube del juego y pulsa Cargar.</span></div></li>
+            <li><b>2</b><div><strong>Marca los cuartos</strong><span>Al empezar cada periodo, toca C1…C4.</span></div></li>
+            <li><b>3</b><div><strong>Anota</strong><span>Jugador (A–Ñ) → acción (1–0) → zona.</span></div></li>
+          </ol>
+          <div class="ob-foot">
+            <button id="obLoad" class="ob-cta">Cargar video</button>
+            <span>Todo se guarda en este navegador.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="vbar">
+      <button id="vback" title="Atrás (←, Shift+← = medio segundo)">◀◀</button>
+      <button id="vplay" title="Pausa / sigue (Espacio)">⏯</button>
+      <button id="vfwd" title="Adelante (→, Shift+→ = medio segundo)">▶▶</button>
+      <input type="range" id="vseek" min="0" max="1" step="0.1" value="0" aria-label="Posición del video">
+      <span class="time" id="vtime">0:00 / 0:00</span>
+    </div>
+    <div class="lastplay" id="lastplay" hidden></div>
+    <div class="quarters" id="quarters"></div>
+    <span class="warn" id="qWarn" hidden>Los cuartos y relojes no cuadran: marca el inicio de C1.</span>
+    <details class="log" id="log">
+      <summary id="logTitle">Jugadas y cuadre del marcador</summary>
+      <div class="inner">
+        <div class="checks">
+          <span class="muted">Marcador del video ahora:</span>
+          <span id="chkNameA">Local</span> <input id="chkA" type="number" min="0" inputmode="numeric" aria-label="Puntos local según el video">
+          <span id="chkNameB">Visita</span> <input id="chkB" type="number" min="0" inputmode="numeric" aria-label="Puntos visita según el video">
+          <button id="check">Comprobar</button>
+        </div>
+        <div class="checklist" id="checklist"></div>
+        <div class="plays"><table><tbody id="plays"></tbody></table></div>
+      </div>
+    </details>
+  </section>
+
+  <section class="right">
+    <div class="scoreboard">
+      <div class="sb-side"><span class="sb-dot" id="dotA"></span><div class="name" id="nameA">Local</div><div class="pts" id="ptsA">0</div></div>
+      <div class="mid">Cuarto (est.)<b id="qNow">C1</b><span id="vNow">video 0:00</span></div>
+      <div class="sb-side away"><div class="pts" id="ptsB">0</div><div class="name" id="nameB">Visita</div><span class="sb-dot" id="dotB"></span></div>
+    </div>
+    <div class="rosters">
+      <div class="roster" id="rosterA"></div>
+      <div class="roster" id="rosterB"></div>
+    </div>
+    <div class="court">
+      <div class="court-tools"><button id="shotsToggle" title="Mostrar u ocultar los tiros anteriores">Tiros</button></div>
+      <svg id="court" viewBox="0 0 500 470" role="img" aria-label="Media cancha con las teclas de cada zona">
+        <rect width="500" height="470" rx="10" fill="#e9c995"/>
+        <g fill="none" stroke="#fff" stroke-width="3">
+          <rect x="1.5" y="1.5" width="497" height="467"/>
+          <rect x="168.5" y="0" width="163" height="193"/>
+          <circle cx="250" cy="193" r="60"/>
+          <path d="M190 52.5 A60 60 0 0 0 310 52.5"/>
+          <path d="M208.3 52.5 A41.7 41.7 0 0 0 291.7 52.5"/>
+          <path d="M30 0 V103.7 A225 225 0 0 0 470 103.7 V0"/>
+          <line x1="220" y1="40" x2="280" y2="40" stroke-width="4"/>
+          <circle cx="250" cy="52.5" r="7.5" stroke="#e4572e"/>
+          <path d="M190 470 A60 60 0 0 1 310 470"/>
+        </g>
+        <rect x="0" y="400" width="500" height="70" fill="#16181d" opacity=".08"/>
+        <g id="shots"></g>
+        <g id="zkeys"></g>
+        <circle id="pin" r="9" fill="var(--hl)" stroke="#16181d" stroke-width="2" visibility="hidden"/>
+      </svg>
+    </div>
+    <div class="panel" id="panel"></div>
+  </section>
+</main>
+
+<div class="modal" id="editModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="modal-head">
+      <h2 id="editTitle">Editar jugada</h2>
+      <button id="editClose" class="icon-btn" title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+      <label>Equipo<select id="editTeam"></select></label>
+      <label>Jugador<select id="editPlayer"></select></label>
+      <label>Jugada<select id="editType"></select></label>
+      <label id="editZoneRow">Zona<select id="editZone"></select></label>
+      <p class="modal-meta" id="editMeta"></p>
+    </div>
+    <div class="modal-foot">
+      <button id="editDelete" class="danger">Borrar</button>
+      <span class="spacer"></span>
+      <button id="editCancel">Cancelar</button>
+      <button id="editSave" class="primary">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="pop" role="status" aria-live="polite"></div>
+
+<script src="rosters.js?v=6"></script>
+<script src="app.js?v=16"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BBA · Visualización del juego</title>
+<script>
+  try {
+    const t = localStorage.getItem('bba-anotador:tema');
+    document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch {}
+</script>
+<link rel="stylesheet" href="viz.css?v=2">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <span class="brand-mark">BBA</span>
+        <span class="brand-text">Visualización</span>
+    </div>
+    <nav class="tabs" aria-label="Vistas">
+        <a href="index.html">Anotar</a>
+        <a href="viz.html" class="active">Visualización</a>
+    </nav>
+    <div class="game-meta">
+        <b id="gameTitle">Cargando juego…</b>
+        <span id="gameSource" class="muted"></span>
+    </div>
+    <div class="top-actions">
+        <div class="view-pills" role="group" aria-label="Paneles visibles">
+            <button id="toggleFeed" class="ghost on" aria-pressed="true" title="Mostrar u ocultar el play by play">Jugadas</button>
+            <button id="toggleStage" class="ghost on" aria-pressed="true" title="Mostrar u ocultar la cancha en 3D">Cancha</button>
+            <button id="toggleStats" class="ghost on" aria-pressed="true" title="Mostrar u ocultar el box score y shot chart">Box score</button>
+        </div>
+        <button id="importBtn" class="ghost">Importar JSON</button>
+        <input id="file" type="file" accept="application/json" hidden>
+        <button id="theme" class="ghost icon-btn" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">🌙</button>
+    </div>
+</header>
+
+<div class="filterbar" aria-label="Filtros de jugadas">
+    <label class="filter"><span>Equipo</span><select id="fTeam"></select></label>
+    <label class="filter"><span>Jugador</span><select id="fPlayer"></select></label>
+    <label class="filter"><span>Jugada</span><select id="fType"></select></label>
+    <label class="filter"><span>Periodo</span><select id="fQ"></select></label>
+    <label class="filter"><span>Zona</span><select id="fZone"></select></label>
+    <label class="filter minutes"><span>Minuto del juego</span>
+        <span class="minute-inputs"><input id="fMin" type="number" min="0" max="40" step="1" value="0" aria-label="Minuto inicial"><i>–</i><input id="fMax" type="number" min="0" max="40" step="1" value="40" aria-label="Minuto final"></span>
+    </label>
+    <button id="resetFilters" class="ghost small">Limpiar</button>
+    <span id="filterCount" class="filter-count"></span>
+</div>
+
+<main class="layout">
+    <aside class="panel feed-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Play by play</h2>
+                <span id="feedSub" class="panel-sub">Todas las jugadas</span>
+            </div>
+            <label class="follow"><input id="follow" type="checkbox" checked> Seguir</label>
+        </div>
+        <div id="feed" class="feed" role="list"></div>
+    </aside>
+
+    <section id="stage" class="stage">
+        <div class="scoreboard">
+            <div class="score-team" id="sbA">
+                <span class="team-dot"></span>
+                <div class="team-id"><b class="team-abbr">TER</b><span class="team-full">Terminators</span></div>
+                <div class="team-pts">0</div>
+            </div>
+            <div class="score-mid">
+                <div class="score-q" id="sbQ">C1</div>
+                <div class="score-clock" id="sbClock">10:00</div>
+                <div class="score-status" id="sbStatus">INICIO</div>
+            </div>
+            <div class="score-team right" id="sbB">
+                <div class="team-pts">0</div>
+                <div class="team-id"><b class="team-abbr">LOB</b><span class="team-full">Lobos</span></div>
+                <span class="team-dot"></span>
+            </div>
+        </div>
+
+        <div id="courtWrap" class="court-wrap">
+            <canvas id="court3d" aria-label="Cancha completa en 3D"></canvas>
+            <div class="court-shade"></div>
+            <div class="court-tools">
+                <button id="camBroadcast" class="tool active" title="Vista de transmisión">Broadcast</button>
+                <button id="camAerial" class="tool" title="Vista aérea">Aérea</button>
+                <button id="camSide" class="tool" title="Vista lateral">Lado</button>
+                <button id="fullscreen" class="tool icon" title="Pantalla completa">⛶</button>
+            </div>
+            <div id="courtHint" class="court-hint">Arrastra para girar · rueda para acercar · doble clic para restablecer</div>
+            <div id="callout" class="callout" aria-live="polite"></div>
+            <div class="court-keys">
+                <span><kbd>Espacio</kbd> play/pausa</span>
+                <span><kbd>←</kbd><kbd>→</kbd> jugada anterior/siguiente</span>
+                <span><kbd>R</kbd> reiniciar</span>
+            </div>
+        </div>
+
+        <div class="transport">
+            <button id="restart" class="transport-btn" title="Reiniciar (R)" aria-label="Reiniciar">↺</button>
+            <button id="prev" class="transport-btn" title="Jugada anterior (←)" aria-label="Jugada anterior">⏮</button>
+            <button id="play" class="play-btn" title="Reproducir (Espacio)" aria-label="Reproducir">▶</button>
+            <button id="next" class="transport-btn" title="Jugada siguiente (→)" aria-label="Jugada siguiente">⏭</button>
+            <div class="scrub-wrap">
+                <input id="scrub" type="range" min="0" max="1" step="0.0001" value="0" aria-label="Progreso del play by play">
+                <div id="qticks" class="qticks"></div>
+            </div>
+            <div class="story-info">
+                <b id="storyQ">C1</b>
+                <span id="storyClock">10:00</span>
+            </div>
+            <label class="speed">Velocidad
+                <select id="speed">
+                    <option value="0.5">0.5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="2">2×</option>
+                    <option value="4">4×</option>
+                    <option value="8">8×</option>
+                </select>
+            </label>
+            <span id="speedHint" class="speed-hint"></span>
+        </div>
+    </section>
+
+    <aside class="panel stats-panel">
+        <div class="subtabs" role="tablist">
+            <button data-tab="box" class="active" role="tab" aria-selected="true">Box score</button>
+            <button data-tab="chart" role="tab" aria-selected="false">Shot chart</button>
+        </div>
+        <div id="boxTab" class="tab-body">
+            <div id="quarterTable" class="quarter-table"></div>
+            <div id="boxScore" class="box-score"></div>
+            <p class="footnote">MIN es estimado con los cambios y el reloj del video. En esta liga no se lleva un reloj oficial de minutos.</p>
+        </div>
+        <div id="chartTab" class="tab-body hidden">
+            <div class="chart-quick" id="chartQuick"></div>
+            <div class="chart-summary" id="chartSummary"></div>
+            <div class="shot-chart-wrap">
+                <svg id="shotChart" viewBox="0 0 500 470" role="img" aria-label="Shot chart"></svg>
+            </div>
+            <div class="chart-legend" id="chartLegend"></div>
+            <div class="zone-breakdown" id="zoneBreakdown"></div>
+        </div>
+    </aside>
+</main>
+
+<div id="chartTip" class="chart-tip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<pre id="errBox" hidden></pre>
+
+<script src="rosters.js?v=6"></script>
+<script type="module" src="viz.js?v=2"></script>
+</body>
+</html>
